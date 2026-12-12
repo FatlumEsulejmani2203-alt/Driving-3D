@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="sq">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Driving 3D</title>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    body { margin: 0; overflow: hidden; background: #0b0f17; font-family: system-ui, -apple-system, sans-serif; }
+    #hud {
+      position: fixed; top: 14px; left: 14px; right: 14px;
+      display: flex; justify-content: space-between; align-items: center;
+      pointer-events: none; z-index: 10;
+    }
+    .badge {
+      background: rgba(15, 23, 42, 0.72); color: #fff; padding: 8px 14px;
+      border-radius: 14px; border: 1px solid rgba(255,255,255,0.14);
+      backdrop-filter: blur(8px); font-size: 14px; font-weight: 600;
+    }
+    #controls {
+      position: fixed; bottom: 22px; left: 16px; right: 16px;
+      display: flex; justify-content: space-between; align-items: flex-end;
+      z-index: 10; pointer-events: none;
+    }
+    .group { display: flex; gap: 12px; pointer-events: auto; }
+    .btn {
+      width: 68px; height: 68px; border-radius: 20px;
+      background: rgba(15, 23, 42, 0.72); color: #fff;
+      border: 1px solid rgba(255,255,255,0.18); backdrop-filter: blur(8px);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 24px; font-weight: 700; touch-action: none;
+    }
+    .btn:active, .btn.active { background: rgba(59, 130, 246, 0.85); transform: scale(0.96); }
+    .pedal { width: 74px; height: 84px; font-size: 14px; flex-direction: column; gap: 4px; }
+    #top-right { display: flex; gap: 8px; pointer-events: auto; }
+    .small-btn {
+      background: rgba(15, 23, 42, 0.72); color: #fff; padding: 8px 12px;
+      border-radius: 12px; border: 1px solid rgba(255,255,255,0.15);
+      font-size: 13px; font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div class="badge" id="speedBox">0 km/h</div>
+    <div id="top-right">
+      <button class="small-btn" id="camBtn">Kamera</button>
+      <button class="small-btn" id="resetBtn">Reset</button>
+    </div>
+  </div>
+
+  <div id="controls">
+    <div class="group">
+      <div class="btn" id="leftBtn">◀</div>
+      <div class="btn" id="rightBtn">▶</div>
+    </div>
+    <div class="group">
+      <div class="btn pedal" id="brakeBtn">FREN</div>
+      <div class="btn pedal" id="gasBtn">GAZ</div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x131a26);
+    scene.fog = new THREE.FogExp2(0x131a26, 0.0045);
+
+    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 400);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    document.body.appendChild(renderer.domElement);
+
+    const ambient = new THREE.AmbientLight(0x9fb3d9, 0.7);
+    scene.add(ambient);
+
+    const dirLight = new THREE.DirectionalLight(0xfff4e0, 2.2);
+    dirLight.position.set(35, 55, 25);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 5;
+    dirLight.shadow.camera.far = 160;
+    const d = 55;
+    dirLight.shadow.camera.left = -d;
+    dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d;
+    dirLight.shadow.camera.bottom = -d;
+    scene.add(dirLight);
+
+    const groundGeo = new THREE.PlaneGeometry(500, 500);
+    const groundMat = new THREE.MeshStandardMaterial({ color: 0x1a2230, roughness: 0.9, metalness: 0.05 });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const roadGeo = new THREE.PlaneGeometry(18, 460);
+    const roadMat = new THREE.MeshStandardMaterial({ color: 0x252b36, roughness: 0.55, metalness: 0.2 });
+    const road = new THREE.Mesh(roadGeo, roadMat);
+    road.rotation.x = -Math.PI / 2;
+    road.position.y = 0.02;
+    road.receiveShadow = true;
+    scene.add(road);
+
+    const lineGeo = new THREE.PlaneGeometry(0.28, 6);
+    const lineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+    for (let z = -210; z <= 210; z += 14) {
+      const line = new THREE.Mesh(lineGeo, lineMat);
+      line.rotation.x = -Math.PI / 2;
+      line.position.set(0, 0.03, z);
+      scene.add(line);
+    }
+
+    const poleGeo = new THREE.BoxGeometry(0.35, 6, 0.35);
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.4, metalness: 0.7 });
+    for (let z = -190; z <= 190; z += 28) {
+      for (const side of [-10.5, 10.5]) {
+        const pole = new THREE.Mesh(poleGeo, poleMat);
+        pole.position.set(side, 3, z);
+        pole.castShadow = true;
+        scene.add(pole);
+      }
+    }
+
+    const car = new THREE.Group();
+    const bodyMat = new THREE.MeshStandardMaterial({
+      color: 0xdc2626,
+      metalness: 0.75,
+      roughness: 0.22
+    });
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0x0f172a,
+      metalness: 0.9,
+      roughness: 0.08
+    });
+
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.65, 4.4), bodyMat);
+    chassis.position.y = 0.75;
+    chassis.castShadow = true;
+    car.add(chassis);
+
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.55, 2.1), glassMat);
+    cabin.position.set(0, 1.3, -0.2);
+    cabin.castShadow = true;
+    car.add(cabin);
+
+    const lightMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    for (const x of [-0.72, 0.72]) {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.18, 0.08), lightMat);
+      hl.position.set(x, 0.78, 2.22);
+      car.add(hl);
+    }
+
+    const wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.34, 24);
+    wheelGeo.rotateZ(Math.PI / 2);
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111317, roughness: 0.85, metalness: 0.1 });
+
+    const wheels = [];
+    const wheelPositions = [
+      [-1.08, 0.42, 1.4],
+      [1.08, 0.42, 1.4],
+      [-1.08, 0.42, -1.4],
+      [1.08, 0.42, -1.4]
+    ];
+    for (const [wx, wy, wz] of wheelPositions) {
